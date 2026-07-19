@@ -2,7 +2,6 @@ import { useEffect, useRef, useCallback } from "react";
 import { useAtom, useSetAtom, useAtomValue } from "jotai";
 import { useParams, useNavigate } from "react-router-dom";
 import { useDebouncedCallback } from "use-debounce";
-import { customAlphabet } from "nanoid";
 import { animals, furniture } from "@/lib/wordlists"; // Import word lists
 
 import {
@@ -17,8 +16,6 @@ import {
 import {
   useVenueQuery,
   useUpdateVenueMutation,
-  // validatePinOnServer // Will be imported from the correct path below
-  // useCreateVenueMutation // Uncomment if/when needed
 } from "./useVenueApi"; // Assuming hooks are in the same directory
 import { validatePinOnServer } from "@/lib/api/venues"; // Corrected import path
 import type { VenueData } from "@shared/types/venue";
@@ -53,8 +50,6 @@ const storage = {
       return item ? JSON.parse(item) : null;
     } catch (e) {
       console.error("Error reading from localStorage", key, e);
-      // Optionally remove corrupted item
-      // localStorage.removeItem(key);
       return null;
     }
   },
@@ -65,7 +60,6 @@ const storage = {
       localStorage.setItem(key, JSON.stringify(data));
     } catch (e) {
       console.error("Error writing to localStorage", key, e);
-      // Handle potential quota exceeded errors
     }
   },
   // New helpers for last slug
@@ -109,7 +103,7 @@ export const useVenuePersistence = () => {
   // React Query hooks for server interaction
   const {
     data: serverData,
-    isLoading: isLoadingFromServer, // isLoading is correct for useQuery
+    isLoading: isLoadingFromServer,
     error: serverError,
     isError: isServerError,
     isSuccess: isServerLoadSuccess,
@@ -117,8 +111,8 @@ export const useVenuePersistence = () => {
 
   const {
     mutate: updateVenueMutate,
-    status: updateStatus, // Get status ('idle', 'pending', 'success', 'error')
-    error: updateError, // Get potential error from mutation
+    status: updateStatus,
+    error: updateError,
   } = useUpdateVenueMutation();
 
   // Ref to track initial load status for the current slug
@@ -141,12 +135,13 @@ export const useVenuePersistence = () => {
       // === No Slug: Check localStorage for last used slug ===
       const lastSlug = storage.getLastSlug();
       if (lastSlug) {
+        console.log(
           `Persistence Hook: No slug in URL, found last used slug '${lastSlug}', navigating...`,
         );
         navigate(`/${lastSlug}`, { replace: true });
-        // The hook will re-run with the actual slug now, triggering the 'else' block below
       } else {
         // === No Slug & No Last Slug: Generate New Venue ===
+        console.log(
           "Persistence Hook: No slug and no last slug found, generating new one...",
         );
         const newSlug = generateClientSlug();
@@ -178,6 +173,7 @@ export const useVenuePersistence = () => {
       }
     } else {
       // === Slug Exists: Load Flow ===
+      console.log(
         `Persistence Hook: Attempting to load from localStorage for slug: ${slug}`,
       );
       const localData = storage.getVenueData(slug);
@@ -194,8 +190,7 @@ export const useVenuePersistence = () => {
 
       if (localData) {
         // 1. Found in localStorage
-          "Persistence Hook: Data found in localStorage, loading into Jotai.",
-        );
+        console.log("Persistence Hook: Data found in localStorage, loading into Jotai.");
         setShapes(localData.shapes);
         setGuests(localData.guests);
         setEventTitle(localData.eventTitle);
@@ -205,8 +200,7 @@ export const useVenuePersistence = () => {
         loadedSlugRef.current = slug;
       } else {
         // 2. Not in localStorage - useVenueQuery will be enabled and fetch
-          "Persistence Hook: No data in localStorage, waiting for server fetch...",
-        );
+        console.log("Persistence Hook: No data in localStorage, waiting for server fetch...");
         // Loading state will be handled based on useVenueQuery's isLoading
         // Data will be loaded in the next effect block when serverData arrives
       }
@@ -235,8 +229,7 @@ export const useVenuePersistence = () => {
       loadedSlugRef.current !== slug &&
       !pinNeedsSync.current
     ) {
-        "Persistence Hook: Server data received, updating Jotai and localStorage.",
-      );
+      console.log("Persistence Hook: Server data received, updating Jotai and localStorage.");
       const fetchedVenueData = serverData.venue_data;
       // Update Jotai atoms
       setShapes(fetchedVenueData.shapes);
@@ -290,21 +283,18 @@ export const useVenuePersistence = () => {
       editMode: boolean, // Pass editMode state
       pinToPotentiallySave: string | null, // Pass current PIN state
     ) => {
-        `Persistence Hook: Debounced save triggered for slug: ${slugToUpdate}. Syncing to server...`,
-      );
+      console.log(`Persistence Hook: Debounced save triggered for slug: ${slugToUpdate}. Syncing to server...`);
 
-      const payload: UpdateVenuePayload = { venue_data: dataToUpdate };
+      const payload: UpdateVenuePayload = { venue_data: dataToUpdate as any };
 
       // If in edit mode and a PIN exists, include it in the payload
       if (editMode && pinToPotentiallySave) {
-        payload.pin = pinToPotentiallySave;
-          `Persistence Hook: Including current PIN in payload for slug ${slugToUpdate}`,
-        );
+        (payload as any).pin = pinToPotentiallySave;
+        console.log(`Persistence Hook: Including current PIN in payload for slug ${slugToUpdate}`);
         // Clear the initial sync flag if this save includes the pin that needed syncing
         if (pinNeedsSync.current === pinToPotentiallySave) {
-            pinNeedsSync.current = null;
+          pinNeedsSync.current = null;
         }
-      } else {
       }
 
       updateVenueMutate(
@@ -318,13 +308,11 @@ export const useVenuePersistence = () => {
             // TODO: Add user feedback (e.g., toast notification)
           },
           onSuccess: (updatedVenue) => {
-              "Persistence Hook: Successfully synced update to server.",
-            );
-            if (payload.pin) {
+            console.log("Persistence Hook: Successfully synced update to server.");
+            if ((payload as any).pin) {
               // If PIN was part of this successful sync
               pinNeedsSync.current = null; // Clear the flag
-                `Persistence Hook: PIN sync successful for ${slugToUpdate}, flag cleared.`,
-              );
+              console.log(`Persistence Hook: PIN sync successful for ${slugToUpdate}, flag cleared.`);
             }
             storage.setLastSlug(slugToUpdate);
           },
@@ -342,14 +330,14 @@ export const useVenuePersistence = () => {
       loadedSlugRef.current === slug &&
       slug
     ) {
-        `Persistence Hook: Jotai state changed for ${slug}, saving to localStorage...`,
-      );
+      console.log(`Persistence Hook: Jotai state changed for ${slug}, saving to localStorage...`);
       storage.setVenueData(slug, currentVenueData);
       storage.setLastSlug(slug); // Update last used slug on local save
       // Trigger debounced server update with current edit mode and PIN
-      debouncedServerUpdate(slug, currentVenueData, currentEditMode, currentPin);
+      debouncedServerUpdate(slug, currentVenueData, currentEditMode, currentPin || null);
     }
-  }, [currentVenueData, slug, debouncedServerUpdate, currentEditMode, currentPin]); // Add currentPin back
+    // Note: debouncedServerUpdate is stable from the hook; currentEditMode/currentPin included below
+  }, [currentVenueData, slug, debouncedServerUpdate, currentEditMode, currentPin]);
 
   // --- Reset Logic --- (Handler to be called from UI)
   const handleResetVenue = useCallback(() => {
@@ -397,12 +385,10 @@ export const useVenuePersistence = () => {
         return { success: false, message: "No venue loaded." };
       }
       try {
-          `Persistence Hook: Attempting PIN validation for slug ${slug}`,
-        );
+        console.log(`Persistence Hook: Attempting PIN validation for slug ${slug}`);
         const validationResult = await validatePinOnServer(slug, pinAttempt);
         if (validationResult.success) {
-            `Persistence Hook: PIN validation successful for ${slug}`,
-          );
+          console.log(`Persistence Hook: PIN validation successful for ${slug}`);
           storage.setPin(slug, pinAttempt); // Store the successfully validated PIN
           storage.setEditModeStorage(slug, true);
           setVenuePin(pinAttempt);
@@ -424,7 +410,6 @@ export const useVenuePersistence = () => {
           error,
         );
         setEditMode(false); // Ensure still in view mode on error
-        // Check if error is an instance of Error before accessing message
         const errorMessage = error instanceof Error ? error.message : "An error occurred during PIN validation.";
         return {
           success: false,
@@ -437,7 +422,7 @@ export const useVenuePersistence = () => {
 
   // --- Return Values ---
   // Determine a unified loading state
-  const isLoading = !isInitialLoadComplete.current && isLoadingFromServer;
+  const isLoading = !isInitialLoadComplete.current && Boolean(isLoadingFromServer);
   const isSaving = updateStatus === "pending"; // Check status for saving state
 
   return {
